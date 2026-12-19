@@ -3,7 +3,7 @@
 IMPORTANT: Expo has changed. Read the versioned docs at https://docs.expo.dev/versions/v56.0.0/ before writing any code.
 
 - `bun run ios` / `bun run android` are `expo run:*` dev builds, not Expo Go. `ios/` and `android/` are generated and gitignored; config belongs in `app.json` / config plugins.
-- Typecheck: `bun run check` (`tsc --noEmit`). `bun run lint` has no ESLint config yet and will try to scaffold one; don't run it unless asked to set up linting.
+- Typecheck: `bun run check` (`bun check`). `bun run lint` has no ESLint config yet and will try to scaffold one; don't run it unless asked to set up linting.
 - React Compiler is deliberately off (`experiments.reactCompiler: false`); it caused subtle bugs. Don't re-enable it.
 - MMKV is v4: `createMMKV({ id })`, not `new MMKV()`.
 - In `babel.config.js`, `react-native-worklets/plugin` must stay the last plugin.
