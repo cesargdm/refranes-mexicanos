@@ -9,8 +9,8 @@
     "dev": "react-router dev",
     "postinstall": "wrangler types",
     "preview": "react-router build && vite preview",
-    "check": "react-router typegen && tsc -b",
-    "typecheck": "wrangler types && react-router typegen && tsc -b"
+    "check": "react-router typegen && bun check --no-script -b",
+    "typecheck": "wrangler types && react-router typegen && bun check --no-script -b"
   },
   "dependencies": {
     "@refranes/data": "workspace:*",
