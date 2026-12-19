@@ -29,4 +29,4 @@ Deploys are manual (`bun run --cwd apps/website deploy` → Worker `refranes-ces
 
 ## Style
 
-Run `bun run format` / `bun run format:check` (Bun 1.4.4; settings in `bunfig.toml`). `packages/data` and the root `package.json` use tabs; the apps use 2 spaces. TypeScript, single quotes, no semicolons.
+Run `bun run format` / `bun run format:check` (Bun 1.5.0; settings in `bunfig.toml`). `packages/data` and the root `package.json` use tabs; the apps use 2 spaces. TypeScript, single quotes, no semicolons.

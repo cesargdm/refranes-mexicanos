@@ -16,5 +16,5 @@
 		"format": "bun fmt .",
 		"format:check": "bun fmt --check ."
 	},
-	"packageManager": "bun@1.4.4"
+	"packageManager": "bun@1.5.0"
 }
