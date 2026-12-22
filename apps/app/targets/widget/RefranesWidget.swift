@@ -103,9 +103,7 @@ struct RefranWidgetView: View {
 
   private func flag(fontSize: CGFloat, trailing: CGFloat = 12) -> some View {
     VStack(spacing: 0) {
-      Rectangle()
-        .fill(.primary.opacity(0.45))
-        .frame(height: 1.5)
+      Cord(flat: flat)
       PapelPicadoFlag(
         text: entry.refran.refran,
         color: .forDay(entry.day),

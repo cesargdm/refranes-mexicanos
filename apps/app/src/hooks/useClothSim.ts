@@ -32,7 +32,9 @@ const STIFF = 0.52 // constraint correction strength (<1 = softer cloth)
 const MAX_CORR = 0.4 // clamp per-constraint correction (stability)
 const MAX_STEP = 14 // clamp per-frame point displacement (stability)
 const ITER = 2 // constraint relaxation passes
-const MAX_DT = 1 / 30
+// Fixed, because how far the cloth sags depends on the step.
+const STEP = 1 / 60
+const MAX_STEPS = 3
 
 type Point = { x: number; y: number }
 
@@ -51,9 +53,6 @@ function makeFlat(width: number, height: number, kick: number): number[] {
 
 export type ClothSim = {
   points: ReturnType<typeof useDerivedValue<Point[]>>
-  centerDX: ReturnType<typeof useSharedValue<number>>
-  centerDY: ReturnType<typeof useSharedValue<number>>
-  tilt: ReturnType<typeof useSharedValue<number>>
   dragForce: ReturnType<typeof useSharedValue<number>>
   setActive: (active: boolean) => void
   reset: (kick: number) => void
@@ -63,9 +62,6 @@ export function useClothSim(width: number, height: number): ClothSim {
   const px = useSharedValue<number[]>(makeFlat(width, height, 0))
   const pv = useSharedValue<number[]>(makeFlat(width, height, 0))
   const dragForce = useSharedValue(0)
-  const centerDX = useSharedValue(0)
-  const centerDY = useSharedValue(0)
-  const tilt = useSharedValue(0)
   const lastTs = useSharedValue(0)
 
   // Re-seed if the flag is resized.
@@ -76,13 +72,13 @@ export function useClothSim(width: number, height: number): ClothSim {
 
   const frame = useFrameCallback((info) => {
     'worklet'
-    const elapsed = info.timeSinceFirstFrame
-    let dt = lastTs.value ? (elapsed - lastTs.value) / 1000 : 0
-    lastTs.value = elapsed
-    if (dt <= 0) return
-    if (dt > MAX_DT) dt = MAX_DT
-    const dt2 = dt * dt
-    const t = elapsed / 1000
+    const elapsed = info.timeSinceFirstFrame / 1000
+    if (!lastTs.value) lastTs.value = elapsed
+    // The slack keeps a 60 Hz screen at one step per frame despite jitter.
+    const steps = Math.floor((elapsed - lastTs.value) / STEP + 0.1)
+    if (steps <= 0) return
+    lastTs.value = steps > MAX_STEPS ? elapsed : lastTs.value + steps * STEP
+    const dt2 = STEP * STEP
 
     const cur = px.value.slice()
     const prev = pv.value.slice()
@@ -91,58 +87,61 @@ export function useClothSim(width: number, height: number): ClothSim {
     if (drag > DRAG_MAX) drag = DRAG_MAX
     else if (drag < -DRAG_MAX) drag = -DRAG_MAX
 
-    // Integrate (verlet) every non-pinned point.
-    for (let i = 0; i < n; i++) {
-      const r = Math.floor(i / COLS)
-      if (r === 0) continue
-      const c = i % COLS
-      const xi = i * 2
-      const yi = xi + 1
-      const rowW = r / (ROWS - 1)
-      // Wind ripples across columns + rows so the sheet waves, not just sways.
-      const wind =
-        WIND_AMP *
-        rowW *
-        (Math.sin(t * WIND_F1 + r * 0.6 + c * 0.5) +
-          0.4 * Math.sin(t * WIND_F2 - c * 0.7))
-      const ax = wind + drag * DRAG_ACCEL * rowW
-      const ay = GRAVITY
-      let dx = (cur[xi]! - prev[xi]!) * DAMP + ax * dt2
-      let dy = (cur[yi]! - prev[yi]!) * DAMP + ay * dt2
-      if (dx > MAX_STEP) dx = MAX_STEP
-      else if (dx < -MAX_STEP) dx = -MAX_STEP
-      if (dy > MAX_STEP) dy = MAX_STEP
-      else if (dy < -MAX_STEP) dy = -MAX_STEP
-      prev[xi] = cur[xi]!
-      prev[yi] = cur[yi]!
-      cur[xi] = cur[xi]! + dx
-      cur[yi] = cur[yi]! + dy
-    }
+    for (let step = Math.min(steps, MAX_STEPS); step > 0; step--) {
+      const t = elapsed - (step - 1) * STEP
+      // Integrate (verlet) every non-pinned point.
+      for (let i = 0; i < n; i++) {
+        const r = Math.floor(i / COLS)
+        if (r === 0) continue
+        const c = i % COLS
+        const xi = i * 2
+        const yi = xi + 1
+        const rowW = r / (ROWS - 1)
+        // Wind ripples across columns + rows so the sheet waves, not just sways.
+        const wind =
+          WIND_AMP *
+          rowW *
+          (Math.sin(t * WIND_F1 + r * 0.6 + c * 0.5) +
+            0.4 * Math.sin(t * WIND_F2 - c * 0.7))
+        const ax = wind + drag * DRAG_ACCEL * rowW
+        const ay = GRAVITY
+        let dx = (cur[xi]! - prev[xi]!) * DAMP + ax * dt2
+        let dy = (cur[yi]! - prev[yi]!) * DAMP + ay * dt2
+        if (dx > MAX_STEP) dx = MAX_STEP
+        else if (dx < -MAX_STEP) dx = -MAX_STEP
+        if (dy > MAX_STEP) dy = MAX_STEP
+        else if (dy < -MAX_STEP) dy = -MAX_STEP
+        prev[xi] = cur[xi]!
+        prev[yi] = cur[yi]!
+        cur[xi] = cur[xi]! + dx
+        cur[yi] = cur[yi]! + dy
+      }
 
-    // Relax distance constraints (structural + shear), pinning the top row.
-    const hx = width / (COLS - 1)
-    const hy = height / (ROWS - 1)
-    const diag = Math.sqrt(hx * hx + hy * hy)
-    for (let pass = 0; pass < ITER; pass++) {
+      // Relax distance constraints (structural + shear), pinning the top row.
+      const hx = width / (COLS - 1)
+      const hy = height / (ROWS - 1)
+      const diag = Math.sqrt(hx * hx + hy * hy)
+      for (let pass = 0; pass < ITER; pass++) {
+        for (let c = 0; c < COLS; c++) {
+          cur[c * 2] = (c / (COLS - 1)) * width
+          cur[c * 2 + 1] = 0
+        }
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const i = r * COLS + c
+            if (c < COLS - 1) solve(cur, i, i + 1, hx, r === 0)
+            if (r < ROWS - 1) solve(cur, i, i + COLS, hy, r === 0)
+            if (c < COLS - 1 && r < ROWS - 1)
+              solve(cur, i, i + COLS + 1, diag, r === 0)
+          }
+        }
+      }
+
+      // Keep the top edge exactly on the string.
       for (let c = 0; c < COLS; c++) {
         cur[c * 2] = (c / (COLS - 1)) * width
         cur[c * 2 + 1] = 0
       }
-      for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-          const i = r * COLS + c
-          if (c < COLS - 1) solve(cur, i, i + 1, hx, r === 0)
-          if (r < ROWS - 1) solve(cur, i, i + COLS, hy, r === 0)
-          if (c < COLS - 1 && r < ROWS - 1)
-            solve(cur, i, i + COLS + 1, diag, r === 0)
-        }
-      }
-    }
-
-    // Keep the top edge exactly on the string.
-    for (let c = 0; c < COLS; c++) {
-      cur[c * 2] = (c / (COLS - 1)) * width
-      cur[c * 2 + 1] = 0
     }
 
     // NaN guard: if the sim blew up, snap back to a flat sheet.
@@ -159,18 +158,6 @@ export function useClothSim(width: number, height: number): ClothSim {
 
     px.value = cur
     pv.value = prev
-
-    const midC = Math.floor(COLS / 2)
-    const midR = Math.floor(ROWS / 2)
-    const ci = (midR * COLS + midC) * 2
-    centerDX.value = cur[ci]! - (midC / (COLS - 1)) * width
-    centerDY.value = cur[ci + 1]! - (midR / (ROWS - 1)) * height
-    const topI = midC * 2
-    const botI = ((ROWS - 1) * COLS + midC) * 2
-    tilt.value = Math.atan2(
-      cur[botI]! - cur[topI]!,
-      cur[botI + 1]! - cur[topI + 1]!,
-    )
   }, false)
 
   const points = useDerivedValue<Point[]>(() => {
@@ -189,19 +176,17 @@ export function useClothSim(width: number, height: number): ClothSim {
     if (!active) {
       px.value = makeFlat(width, height, 0)
       pv.value = makeFlat(width, height, 0)
-      centerDX.value = 0
-      centerDY.value = 0
-      tilt.value = 0
     }
   }
 
   const reset = (kick: number) => {
-    px.value = makeFlat(width, height, 0)
+    // Let go from a tilt, at rest, so it swings in without folding over.
+    px.value = makeFlat(width, height, kick)
     pv.value = makeFlat(width, height, kick)
     lastTs.value = 0
   }
 
-  return { points, centerDX, centerDY, tilt, dragForce, setActive, reset }
+  return { points, dragForce, setActive, reset }
 }
 
 /** Move two grid points back toward their rest distance (verlet relaxation). */

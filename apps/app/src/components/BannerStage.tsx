@@ -17,32 +17,29 @@ import { useClothSim } from '@/hooks/useClothSim'
 import type { RefranDeck } from '@/hooks/useRefranDeck'
 import { toggleFavorite, useIsFavorite } from '@/state/favorites'
 import { flagPalette } from '@/theme/unistyles'
-import { CascadeText } from './CascadeText'
 import { Garland, GARLAND_HEIGHT } from './Garland'
 import { MeaningScroll } from './MeaningScroll'
-import { FLAG_PAD, PapelPicadoFlag } from './PapelPicadoFlag'
+import { FLAG_RATIO } from './papelPicado'
+import { FLAG_PAD, PapelPicadoFlag, Strand } from './PapelPicadoFlag'
 import { TearShreds } from './TearShreds'
 
 const SWIPE_THRESHOLD = 90
 const SWING_IN_KICK = 70 // sideways seed (px) when a new banner lands
-const STRING_LEN = 22
 
 type Props = {
   deck: RefranDeck
 }
 
 export function BannerStage({ deck }: Props) {
-  const { width } = useWindowDimensions()
+  const { width, height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const reduced = useReducedMotion()
   const [open, setOpen] = useState(false)
   const isFavorite = useIsFavorite(deck.current.id)
 
-  const flagW = Math.min(300, width * 0.74)
-  const flagH = flagW * 0.82
-  const flagColor = flagPalette[deck.step % flagPalette.length]!
-  const flagCenterY =
-    insets.top + GARLAND_HEIGHT + 18 + STRING_LEN + flagH / 2 + FLAG_PAD
+  const flagW = Math.min(420, width * 0.78, height * 0.37)
+  const flagH = flagW * FLAG_RATIO
+  const flagCenterY = insets.top + GARLAND_HEIGHT + FLAG_PAD + flagH / 2
 
   const exitOpacity = useSharedValue(1)
   const exitY = useSharedValue(0)
@@ -131,15 +128,6 @@ export function BannerStage({ deck }: Props) {
     ],
   }))
 
-  // The flat text overlay follows the cloth's gross centre offset + tilt.
-  const textStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: cloth.centerDX.value },
-      { translateY: cloth.centerDY.value },
-      { rotateZ: `${cloth.tilt.value * 0.5}rad` },
-    ],
-  }))
-
   const onShare = useCallback(() => {
     Share.share({
       message: `«${deck.current.refran}» — ${deck.current.significado}`,
@@ -152,9 +140,6 @@ export function BannerStage({ deck }: Props) {
   }, [deck])
 
   const accent = flagPalette[0]
-
-  const refranLength = deck.current.refran.length
-  const refranFontSize = refranLength > 78 ? 17 : refranLength > 48 ? 19 : 22
 
   return (
     <View style={styles.root}>
@@ -172,41 +157,26 @@ export function BannerStage({ deck }: Props) {
 
       <GestureDetector gesture={pan}>
         <View style={styles.stage}>
-          <View style={styles.string} />
-          <Animated.View style={[styles.flagWrap, flagStyle]}>
+          <View style={styles.strand} pointerEvents="none">
+            <Strand
+              width={flagW}
+              stageWidth={width}
+              step={deck.step}
+              opacity={exitOpacity}
+            />
+          </View>
+          <Animated.View
+            style={[styles.flagWrap, flagStyle]}
+            accessible
+            accessibilityRole="text"
+            accessibilityLabel={deck.current.refran}
+          >
             <PapelPicadoFlag
               width={flagW}
-              height={flagH}
-              color={flagColor}
+              step={deck.step}
+              text={deck.current.refran}
               points={cloth.points}
             />
-            <Animated.View
-              style={[
-                styles.textOverlay,
-                textStyle,
-                {
-                  width: flagW,
-                  height: flagH,
-                  top: FLAG_PAD,
-                  left: FLAG_PAD,
-                  paddingBottom: flagH * 0.16,
-                },
-              ]}
-              pointerEvents="none"
-            >
-              <CascadeText
-                text={deck.current.refran}
-                triggerKey={deck.step}
-                reducedMotion={reduced}
-                style={[
-                  styles.refranText,
-                  {
-                    fontSize: refranFontSize,
-                    lineHeight: refranFontSize * 1.27,
-                  },
-                ]}
-              />
-            </Animated.View>
           </Animated.View>
         </View>
       </GestureDetector>
@@ -266,34 +236,14 @@ const styles = StyleSheet.create((theme) => ({
   stage: {
     flex: 1,
     alignItems: 'center',
-    paddingTop: 18,
   },
-  string: {
-    // Runs from the middle pennant's tip, through the canvas padding, to the paper.
-    marginTop: -16,
-    height: 16 + STRING_LEN + FLAG_PAD,
-    marginBottom: -FLAG_PAD,
-    width: 2,
-    backgroundColor: 'rgba(36,27,47,0.4)',
+  strand: {
+    position: 'absolute',
+    top: 0,
   },
   flagWrap: {
     alignItems: 'center',
     transformOrigin: 'top',
-  },
-  textOverlay: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 22,
-  },
-  refranText: {
-    color: theme.colors.flagInk,
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: '800',
-    textShadowColor: 'rgba(36,27,47,0.25)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
   },
   controls: {
     paddingHorizontal: theme.space(5),
