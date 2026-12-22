@@ -277,7 +277,9 @@ await Bun.write(
       text: l.text,
       path: cut(l),
     })),
-  ),
+    null,
+    2,
+  ) + '\n',
 )
 
 // Tissue: facets from old wrinkles, the creases of the folded stack, and fibers.
