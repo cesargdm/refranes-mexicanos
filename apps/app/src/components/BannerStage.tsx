@@ -2,15 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, Share, Text, useWindowDimensions, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
-  cancelAnimation,
-  Easing,
   runOnJS,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withRepeat,
-  withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -18,6 +13,7 @@ import { SymbolView } from 'expo-symbols'
 import * as Haptics from 'expo-haptics'
 import { StyleSheet } from 'react-native-unistyles'
 
+import { useClothSim } from '@/hooks/useClothSim'
 import type { RefranDeck } from '@/hooks/useRefranDeck'
 import { toggleFavorite, useIsFavorite } from '@/state/favorites'
 import { flagPalette } from '@/theme/unistyles'
@@ -27,8 +23,8 @@ import { MeaningScroll } from './MeaningScroll'
 import { FLAG_PAD, PapelPicadoFlag } from './PapelPicadoFlag'
 import { TearShreds } from './TearShreds'
 
-const SWAY = 0.035 // radians (~2°)
 const SWIPE_THRESHOLD = 90
+const SWING_IN_KICK = 70 // sideways seed (px) when a new banner lands
 const STRING_LEN = 22
 
 type Props = {
@@ -48,32 +44,21 @@ export function BannerStage({ deck }: Props) {
   const flagCenterY =
     insets.top + GARLAND_HEIGHT + 18 + STRING_LEN + flagH / 2 + FLAG_PAD
 
-  const sway = useSharedValue(0)
-  const dragX = useSharedValue(0)
   const exitOpacity = useSharedValue(1)
   const exitY = useSharedValue(0)
   const exitRot = useSharedValue(0)
   const tear = useSharedValue(0)
 
-  // Idle sway — paused while the meaning is open or reduced motion is on.
-  useEffect(() => {
-    if (reduced || open) {
-      cancelAnimation(sway)
-      sway.value = withTiming(0, { duration: 280 })
-      return
-    }
-    sway.value = withRepeat(
-      withSequence(
-        withTiming(SWAY, { duration: 2400, easing: Easing.inOut(Easing.sin) }),
-        withTiming(-SWAY, { duration: 2400, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      true,
-    )
-    return () => cancelAnimation(sway)
-  }, [open, reduced, sway])
+  // Verlet cloth simulation for the hanging paper.
+  const cloth = useClothSim(flagW, flagH)
 
-  // Entrance swing whenever the deck advances.
+  // Run the cloth only while the banner is idle on screen.
+  useEffect(() => {
+    cloth.setActive(!(reduced || open))
+  }, [open, reduced]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Entrance whenever the deck advances — the incoming banner lands with a
+  // sideways swing the cloth settles out.
   const mounted = useRef(false)
   useEffect(() => {
     if (!mounted.current) {
@@ -82,11 +67,8 @@ export function BannerStage({ deck }: Props) {
     }
     exitOpacity.value = 0
     exitOpacity.value = withTiming(1, { duration: 240 })
-    if (reduced) return
-    dragX.value = deck.direction * 44
-    dragX.value = withSpring(0, { damping: 9, stiffness: 130 })
-    exitRot.value = -deck.direction * 0.18
-    exitRot.value = withSpring(0, { damping: 8, stiffness: 90 })
+    if (reduced || open) return
+    cloth.reset(deck.direction * SWING_IN_KICK)
   }, [deck.step]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const advance = useCallback(
@@ -94,8 +76,8 @@ export function BannerStage({ deck }: Props) {
       exitOpacity.value = 1
       exitY.value = 0
       exitRot.value = 0
-      dragX.value = 0
       tear.value = 0
+      cloth.dragForce.value = 0
       if (dir === 1) deck.next()
       else deck.prev()
     },
@@ -125,7 +107,8 @@ export function BannerStage({ deck }: Props) {
   const pan = Gesture.Pan()
     .activeOffsetX([-15, 15])
     .onUpdate((e) => {
-      dragX.value = e.translationX * 0.4
+      // Push the cloth toward the finger; the lower rows lag and trail.
+      cloth.dragForce.value = e.translationX
     })
     .onEnd((e) => {
       if (e.translationX < -SWIPE_THRESHOLD || e.velocityX < -850) {
@@ -133,16 +116,27 @@ export function BannerStage({ deck }: Props) {
       } else if (e.translationX > SWIPE_THRESHOLD || e.velocityX > 850) {
         runOnJS(triggerSwipe)(-1)
       } else {
-        dragX.value = withSpring(0)
+        // Released mid-drag: let go of the push and let the cloth billow back.
+        cloth.dragForce.value = withTiming(0, { duration: 200 })
       }
     })
 
+  // The exit transform (tear-away) applies to the whole flag; the cloth handles
+  // sway/flutter internally via the mesh.
   const flagStyle = useAnimatedStyle(() => ({
     opacity: exitOpacity.value,
     transform: [
-      { translateX: dragX.value },
       { translateY: exitY.value },
-      { rotateZ: `${sway.value + exitRot.value}rad` },
+      { rotateZ: `${exitRot.value}rad` },
+    ],
+  }))
+
+  // The flat text overlay follows the cloth's gross centre offset + tilt.
+  const textStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: cloth.centerDX.value },
+      { translateY: cloth.centerDY.value },
+      { rotateZ: `${cloth.tilt.value * 0.5}rad` },
     ],
   }))
 
@@ -180,10 +174,16 @@ export function BannerStage({ deck }: Props) {
         <View style={styles.stage}>
           <View style={[styles.string, { height: STRING_LEN }]} />
           <Animated.View style={[styles.flagWrap, flagStyle]}>
-            <PapelPicadoFlag width={flagW} height={flagH} color={flagColor} />
-            <View
+            <PapelPicadoFlag
+              width={flagW}
+              height={flagH}
+              color={flagColor}
+              points={cloth.points}
+            />
+            <Animated.View
               style={[
                 styles.textOverlay,
+                textStyle,
                 {
                   width: flagW,
                   height: flagH,
@@ -206,7 +206,7 @@ export function BannerStage({ deck }: Props) {
                   },
                 ]}
               />
-            </View>
+            </Animated.View>
           </Animated.View>
         </View>
       </GestureDetector>

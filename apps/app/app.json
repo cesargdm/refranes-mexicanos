@@ -2,18 +2,22 @@
   "expo": {
     "name": "Refranes Mexicanos",
     "slug": "refranes-mexicanos",
-    "version": "1.0.0",
+    "version": "3.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "refranes",
     "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.cesargdm.refranes",
-      "supportsTablet": true
+      "icon": "./assets/images/icon.png",
+      "bundleIdentifier": "com.cesargdm.refranesMexicanos",
+      "buildNumber": "1",
+      "supportsTablet": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
-      "package": "com.cesargdm.refranes",
+      "package": "com.cesargdm.refranesMexicanos",
       "adaptiveIcon": {
         "backgroundColor": "#EB00AF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -45,6 +49,13 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": false
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "4d032795-50ec-4999-8b5f-81b96394decb"
+      }
+    },
+    "owner": "cesargdm"
   }
 }
