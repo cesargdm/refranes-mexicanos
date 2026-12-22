@@ -1,6 +1,6 @@
 # App (`apps/app`)
 
-IMPORTANT: Expo has changed. Read the versioned docs at https://docs.expo.dev/versions/v56.0.0/ before writing any code.
+IMPORTANT: Expo has changed. Read the versioned docs at https://docs.expo.dev/versions/v58.0.0/ before writing any code.
 
 - `bun run ios` / `bun run android` are `expo run:*` dev builds, not Expo Go. `ios/` and `android/` are generated and gitignored; config belongs in `app.json` / config plugins.
 - Typecheck: `bun run check` (`bun check`). `bun run lint` has no ESLint config yet and will try to scaffold one; don't run it unless asked to set up linting.
