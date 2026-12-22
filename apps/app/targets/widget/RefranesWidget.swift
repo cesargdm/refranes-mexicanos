@@ -93,15 +93,15 @@ struct RefranWidgetView: View {
       }
       .padding(.bottom, 14)
     case .systemMedium:
-      flag(fontSize: 24)
-        .overlay(alignment: .bottomTrailing) { otro.padding(10) }
+      flag(fontSize: 24, trailing: 50)
+        .overlay(alignment: .trailing) { otro.padding(.trailing, 12) }
         .padding(.bottom, 10)
     default:
       flag(fontSize: 18).padding(.bottom, 10)
     }
   }
 
-  private func flag(fontSize: CGFloat) -> some View {
+  private func flag(fontSize: CGFloat, trailing: CGFloat = 12) -> some View {
     VStack(spacing: 0) {
       Rectangle()
         .fill(.primary.opacity(0.45))
@@ -112,7 +112,8 @@ struct RefranWidgetView: View {
         fontSize: fontSize,
         flat: flat
       )
-      .padding(.horizontal, 12)
+      .padding(.leading, 12)
+      .padding(.trailing, trailing)
     }
     .padding(.top, 14)
   }
@@ -137,7 +138,7 @@ struct OtroLabelStyle: LabelStyle {
     }
     .padding(.horizontal, iconOnly ? 8 : 14)
     .padding(.vertical, 8)
-    .background(.thinMaterial, in: Capsule())
+    .background(.primary.opacity(0.1), in: Capsule())
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Otro refrán")
   }

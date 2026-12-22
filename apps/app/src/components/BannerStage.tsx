@@ -172,7 +172,7 @@ export function BannerStage({ deck }: Props) {
 
       <GestureDetector gesture={pan}>
         <View style={styles.stage}>
-          <View style={[styles.string, { height: STRING_LEN }]} />
+          <View style={styles.string} />
           <Animated.View style={[styles.flagWrap, flagStyle]}>
             <PapelPicadoFlag
               width={flagW}
@@ -269,6 +269,10 @@ const styles = StyleSheet.create((theme) => ({
     paddingTop: 18,
   },
   string: {
+    // Runs from the middle pennant's tip, through the canvas padding, to the paper.
+    marginTop: -16,
+    height: 16 + STRING_LEN + FLAG_PAD,
+    marginBottom: -FLAG_PAD,
     width: 2,
     backgroundColor: 'rgba(36,27,47,0.4)',
   },
