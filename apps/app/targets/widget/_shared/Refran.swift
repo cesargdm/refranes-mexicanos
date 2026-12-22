@@ -1,6 +1,6 @@
 import Foundation
 
-struct Refran: Decodable, Identifiable {
+struct Refran: Decodable {
   let id: String
   let refran: String
   let significado: String

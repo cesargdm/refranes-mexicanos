@@ -61,7 +61,6 @@
       "reactCompiler": false
     },
     "extra": {
-      "router": {},
       "eas": {
         "projectId": "4d032795-50ec-4999-8b5f-81b96394decb"
       }

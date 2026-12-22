@@ -7,6 +7,7 @@ import { dailyRefran } from '@refranes/data'
 
 const KEY = 'enabled'
 const HOUR = 9
+const CHANNEL = 'refran-diario'
 const DAYS_AHEAD = 60 // iOS keeps at most 64 pending notifications
 
 const storage = createMMKV({ id: 'refranes-daily-reminder' })
@@ -39,7 +40,11 @@ async function schedule() {
     await Notifications.scheduleNotificationAsync({
       identifier: `refran-${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`,
       content: { body: refran.refran, data: { id: refran.id } },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date,
+        channelId: CHANNEL,
+      },
     })
     if (!isEnabled()) {
       await Notifications.cancelAllScheduledNotificationsAsync()
@@ -55,6 +60,11 @@ export async function setReminder(enabled: boolean): Promise<boolean> {
     await Notifications.cancelAllScheduledNotificationsAsync()
     return true
   }
+  // Android 13+ shows no permission prompt until a channel exists; no-op on iOS.
+  await Notifications.setNotificationChannelAsync(CHANNEL, {
+    name: 'Refrán diario',
+    importance: Notifications.AndroidImportance.DEFAULT,
+  })
   const { granted } = await Notifications.requestPermissionsAsync({
     ios: { allowAlert: true, allowSound: true },
   })
