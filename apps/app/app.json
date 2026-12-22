@@ -14,6 +14,11 @@
       "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
+      },
+      "appleTeamId": "AUR7UR6M72",
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "es",
+        "CFBundleLocalizations": ["es"]
       }
     },
     "android": {
@@ -44,7 +49,8 @@
             "imageWidth": 76
           }
         }
-      ]
+      ],
+      "@bacons/apple-targets"
     ],
     "experiments": {
       "typedRoutes": true,

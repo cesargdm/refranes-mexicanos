@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { refranes, type Refran } from '@refranes/data'
+import { dailyRefran, refranes, type Refran } from '@refranes/data'
 
 function shuffle(source: readonly Refran[]): Refran[] {
   const out = source.slice()
@@ -23,7 +23,7 @@ export type RefranDeck = {
 
 /**
  * Holds a shuffled order over the full dictionary plus the current position.
- * `initialId` (from a Buscar/Favoritos tap) opens that saying first.
+ * Opens on `initialId` (row, widget or notification tap), else today's saying.
  */
 export function useRefranDeck(initialId?: string): RefranDeck {
   const orderRef = useRef<Refran[]>(shuffle(refranes))
@@ -38,15 +38,21 @@ export function useRefranDeck(initialId?: string): RefranDeck {
     [order],
   )
 
-  const [index, setIndex] = useState(() => indexFor(initialId))
+  const [index, setIndex] = useState(() =>
+    indexFor(initialId ?? dailyRefran().id),
+  )
   const [step, setStep] = useState(0)
   const [direction, setDirection] = useState<1 | -1>(1)
 
   // Jump when navigated to with a new id.
-  const lastInitial = useRef(initialId)
+  const handled = useRef(initialId)
   useEffect(() => {
-    if (initialId && initialId !== lastInitial.current) {
-      lastInitial.current = initialId
+    if (!initialId) {
+      handled.current = undefined
+      return
+    }
+    if (initialId !== handled.current) {
+      handled.current = initialId
       setDirection(1)
       setIndex(indexFor(initialId))
       setStep((s) => s + 1)

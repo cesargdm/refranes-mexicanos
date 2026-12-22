@@ -5,6 +5,7 @@ import { SymbolView } from 'expo-symbols'
 import { StyleSheet } from 'react-native-unistyles'
 
 import { getRefranById } from '@refranes/data'
+import { DailyReminderRow } from '@/components/DailyReminderRow'
 import { RefranRow } from '@/components/RefranRow'
 import { useFavoriteIds } from '@/state/favorites'
 import { flagPalette } from '@/theme/unistyles'
@@ -22,6 +23,7 @@ export default function FavoritosScreen() {
     <View style={styles.root}>
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <Text style={styles.heading}>Favoritos</Text>
+        <DailyReminderRow />
       </View>
 
       <FlatList
@@ -52,6 +54,7 @@ const styles = StyleSheet.create((theme) => ({
   header: {
     paddingHorizontal: theme.space(4),
     paddingBottom: theme.space(2),
+    gap: theme.space(3),
   },
   heading: {
     color: theme.colors.text,

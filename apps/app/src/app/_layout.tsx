@@ -3,7 +3,11 @@ import '@/theme/unistyles'
 import { NativeTabs } from 'expo-router/unstable-native-tabs'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 
+import { useDailyReminder } from '@/state/dailyReminder'
+
 export default function RootLayout() {
+  useDailyReminder()
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <NativeTabs>
