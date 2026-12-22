@@ -2,15 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, Share, Text, useWindowDimensions, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
-  cancelAnimation,
-  Easing,
   runOnJS,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withRepeat,
-  withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -18,62 +13,49 @@ import { SymbolView } from 'expo-symbols'
 import * as Haptics from 'expo-haptics'
 import { StyleSheet } from 'react-native-unistyles'
 
+import { useClothSim } from '@/hooks/useClothSim'
 import type { RefranDeck } from '@/hooks/useRefranDeck'
 import { toggleFavorite, useIsFavorite } from '@/state/favorites'
 import { flagPalette } from '@/theme/unistyles'
-import { CascadeText } from './CascadeText'
 import { Garland, GARLAND_HEIGHT } from './Garland'
 import { MeaningScroll } from './MeaningScroll'
-import { FLAG_PAD, PapelPicadoFlag } from './PapelPicadoFlag'
+import { FLAG_RATIO } from './papelPicado'
+import { FLAG_PAD, PapelPicadoFlag, Strand } from './PapelPicadoFlag'
 import { TearShreds } from './TearShreds'
 
-const SWAY = 0.035 // radians (~2°)
 const SWIPE_THRESHOLD = 90
-const STRING_LEN = 22
+const SWING_IN_KICK = 70 // sideways seed (px) when a new banner lands
 
 type Props = {
   deck: RefranDeck
 }
 
 export function BannerStage({ deck }: Props) {
-  const { width } = useWindowDimensions()
+  const { width, height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const reduced = useReducedMotion()
   const [open, setOpen] = useState(false)
   const isFavorite = useIsFavorite(deck.current.id)
 
-  const flagW = Math.min(300, width * 0.74)
-  const flagH = flagW * 0.82
-  const flagColor = flagPalette[deck.step % flagPalette.length]!
-  const flagCenterY =
-    insets.top + GARLAND_HEIGHT + 18 + STRING_LEN + flagH / 2 + FLAG_PAD
+  const flagW = Math.min(420, width * 0.78, height * 0.37)
+  const flagH = flagW * FLAG_RATIO
+  const flagCenterY = insets.top + GARLAND_HEIGHT + FLAG_PAD + flagH / 2
 
-  const sway = useSharedValue(0)
-  const dragX = useSharedValue(0)
   const exitOpacity = useSharedValue(1)
   const exitY = useSharedValue(0)
   const exitRot = useSharedValue(0)
   const tear = useSharedValue(0)
 
-  // Idle sway — paused while the meaning is open or reduced motion is on.
-  useEffect(() => {
-    if (reduced || open) {
-      cancelAnimation(sway)
-      sway.value = withTiming(0, { duration: 280 })
-      return
-    }
-    sway.value = withRepeat(
-      withSequence(
-        withTiming(SWAY, { duration: 2400, easing: Easing.inOut(Easing.sin) }),
-        withTiming(-SWAY, { duration: 2400, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      true,
-    )
-    return () => cancelAnimation(sway)
-  }, [open, reduced, sway])
+  // Verlet cloth simulation for the hanging paper.
+  const cloth = useClothSim(flagW, flagH)
 
-  // Entrance swing whenever the deck advances.
+  // Run the cloth only while the banner is idle on screen.
+  useEffect(() => {
+    cloth.setActive(!(reduced || open))
+  }, [open, reduced]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Entrance whenever the deck advances — the incoming banner lands with a
+  // sideways swing the cloth settles out.
   const mounted = useRef(false)
   useEffect(() => {
     if (!mounted.current) {
@@ -82,11 +64,8 @@ export function BannerStage({ deck }: Props) {
     }
     exitOpacity.value = 0
     exitOpacity.value = withTiming(1, { duration: 240 })
-    if (reduced) return
-    dragX.value = deck.direction * 44
-    dragX.value = withSpring(0, { damping: 9, stiffness: 130 })
-    exitRot.value = -deck.direction * 0.18
-    exitRot.value = withSpring(0, { damping: 8, stiffness: 90 })
+    if (reduced || open) return
+    cloth.reset(deck.direction * SWING_IN_KICK)
   }, [deck.step]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const advance = useCallback(
@@ -94,8 +73,8 @@ export function BannerStage({ deck }: Props) {
       exitOpacity.value = 1
       exitY.value = 0
       exitRot.value = 0
-      dragX.value = 0
       tear.value = 0
+      cloth.dragForce.value = 0
       if (dir === 1) deck.next()
       else deck.prev()
     },
@@ -125,7 +104,8 @@ export function BannerStage({ deck }: Props) {
   const pan = Gesture.Pan()
     .activeOffsetX([-15, 15])
     .onUpdate((e) => {
-      dragX.value = e.translationX * 0.4
+      // Push the cloth toward the finger; the lower rows lag and trail.
+      cloth.dragForce.value = e.translationX
     })
     .onEnd((e) => {
       if (e.translationX < -SWIPE_THRESHOLD || e.velocityX < -850) {
@@ -133,16 +113,18 @@ export function BannerStage({ deck }: Props) {
       } else if (e.translationX > SWIPE_THRESHOLD || e.velocityX > 850) {
         runOnJS(triggerSwipe)(-1)
       } else {
-        dragX.value = withSpring(0)
+        // Released mid-drag: let go of the push and let the cloth billow back.
+        cloth.dragForce.value = withTiming(0, { duration: 200 })
       }
     })
 
+  // The exit transform (tear-away) applies to the whole flag; the cloth handles
+  // sway/flutter internally via the mesh.
   const flagStyle = useAnimatedStyle(() => ({
     opacity: exitOpacity.value,
     transform: [
-      { translateX: dragX.value },
       { translateY: exitY.value },
-      { rotateZ: `${sway.value + exitRot.value}rad` },
+      { rotateZ: `${exitRot.value}rad` },
     ],
   }))
 
@@ -158,9 +140,6 @@ export function BannerStage({ deck }: Props) {
   }, [deck])
 
   const accent = flagPalette[0]
-
-  const refranLength = deck.current.refran.length
-  const refranFontSize = refranLength > 78 ? 17 : refranLength > 48 ? 19 : 22
 
   return (
     <View style={styles.root}>
@@ -178,35 +157,26 @@ export function BannerStage({ deck }: Props) {
 
       <GestureDetector gesture={pan}>
         <View style={styles.stage}>
-          <View style={[styles.string, { height: STRING_LEN }]} />
-          <Animated.View style={[styles.flagWrap, flagStyle]}>
-            <PapelPicadoFlag width={flagW} height={flagH} color={flagColor} />
-            <View
-              style={[
-                styles.textOverlay,
-                {
-                  width: flagW,
-                  height: flagH,
-                  top: FLAG_PAD,
-                  left: FLAG_PAD,
-                  paddingBottom: flagH * 0.16,
-                },
-              ]}
-              pointerEvents="none"
-            >
-              <CascadeText
-                text={deck.current.refran}
-                triggerKey={deck.step}
-                reducedMotion={reduced}
-                style={[
-                  styles.refranText,
-                  {
-                    fontSize: refranFontSize,
-                    lineHeight: refranFontSize * 1.27,
-                  },
-                ]}
-              />
-            </View>
+          <View style={styles.strand} pointerEvents="none">
+            <Strand
+              width={flagW}
+              stageWidth={width}
+              step={deck.step}
+              opacity={exitOpacity}
+            />
+          </View>
+          <Animated.View
+            style={[styles.flagWrap, flagStyle]}
+            accessible
+            accessibilityRole="text"
+            accessibilityLabel={deck.current.refran}
+          >
+            <PapelPicadoFlag
+              width={flagW}
+              step={deck.step}
+              text={deck.current.refran}
+              points={cloth.points}
+            />
           </Animated.View>
         </View>
       </GestureDetector>
@@ -266,30 +236,14 @@ const styles = StyleSheet.create((theme) => ({
   stage: {
     flex: 1,
     alignItems: 'center',
-    paddingTop: 18,
   },
-  string: {
-    width: 2,
-    backgroundColor: 'rgba(36,27,47,0.4)',
+  strand: {
+    position: 'absolute',
+    top: 0,
   },
   flagWrap: {
     alignItems: 'center',
     transformOrigin: 'top',
-  },
-  textOverlay: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 22,
-  },
-  refranText: {
-    color: theme.colors.flagInk,
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: '800',
-    textShadowColor: 'rgba(36,27,47,0.25)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
   },
   controls: {
     paddingHorizontal: theme.space(5),

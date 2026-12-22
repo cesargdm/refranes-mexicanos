@@ -14,13 +14,14 @@ const palette = {
   white: '#FFFFFF',
 }
 
-// Colors the papel picado banners cycle through.
+// Tissue paper colors, dark enough for cut-out letters to read.
+// PaperColor in PapelPicado.swift repeats them.
 export const flagPalette = [
-  palette.magenta,
-  palette.teal,
-  palette.gold,
-  palette.violet,
-  palette.scarlet,
+  '#E00093',
+  '#048484',
+  '#E55004',
+  '#8244DA',
+  '#D22828',
 ] as const
 
 const lightTheme = {
