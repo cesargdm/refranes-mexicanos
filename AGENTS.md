@@ -10,7 +10,7 @@ Bun-workspaces monorepo (`bun.lock`; use `bun`, never npm/yarn/pnpm). Default br
 
 ```bash
 bun install
-bun run check                          # format check + validate data + typecheck every workspace; run by CI on PRs and master
+bun run check                          # format check + lint + validate data + typecheck every workspace; run by CI on PRs and master
 bun packages/data/validate.ts          # data only
 bun run --filter @refranes/website check   # one workspace
 

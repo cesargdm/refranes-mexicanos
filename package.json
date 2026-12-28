@@ -12,9 +12,10 @@
 		"workerd"
 	],
 	"scripts": {
-		"check": "bun run format:check && bun packages/data/validate.ts && bun run --filter '*' check",
+		"check": "bun run format:check && bun run lint && bun packages/data/validate.ts && bun run --filter '*' check",
 		"format": "bun fmt .",
-		"format:check": "bun fmt --check ."
+		"format:check": "bun fmt --check .",
+		"lint": "bun lint --no-script"
 	},
 	"packageManager": "bun@1.5.0"
 }
